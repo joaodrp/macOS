@@ -11,17 +11,15 @@ args = ["@playwright/mcp@latest"]
 url = "https://developers.openai.com/mcp"
 
 [mcp_servers.perplexity]
-command = "bunx"
-args = ["-y", "@perplexity-ai/mcp-server"]
-env_vars = ["PERPLEXITY_API_KEY"]
+command = "with-agent-secrets"
+args = ["bunx", "-y", "@perplexity-ai/mcp-server"]
+
+[mcp_servers.context7]
+command = "with-agent-secrets"
+args = ["bunx", "-y", "@upstash/context7-mcp"]
 
 [mcp_servers.domainstack]
 url = "https://domainstack.io/api/transport/mcp"
-
-[mcp_servers.firecrawl]
-command = "bunx"
-args = ["-y", "firecrawl-mcp"]
-env_vars = ["FIRECRAWL_API_KEY"]
 
 [features]
 shell_snapshot = true

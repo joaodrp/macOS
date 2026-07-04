@@ -1,8 +1,6 @@
 # Global npm packages (one per line)
 @anthropic-ai/mcpb
-firecrawl-cli
 playwright
 eas-cli
-ctx7
 @readwise/cli
 defuddle

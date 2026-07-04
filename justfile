@@ -119,6 +119,9 @@ clean:
     rm -f ~/Library/Application\ Support/Code/User/keybindings.json
     rm -f ~/.local/bin/cmux
     rm -f ~/.local/bin/ccc
+    rm -f ~/.local/bin/with-agent-secrets
+    rm -f ~/.local/bin/refresh-agent-secrets
+    rm -f ~/.config/agent-secrets.env
     rm -f ~/.config/zed/settings.json
     rm -f ~/.config/zellij/config.kdl
     rm -f ~/.config/zellij/themes/gruvbox-dark-hard.kdl
@@ -255,6 +258,9 @@ _sync-ai:
     [ -f ~/.codex/config.toml ] || ln -s {{ root }}/codex/config.toml ~/.codex/config.toml
     ln -sf {{ root }}/claude/CLAUDE.md ~/.codex/AGENTS.md
     [ -f ~/.cc-safety-net/config.json ] || ln -s {{ root }}/cc-safety-net/config.json ~/.cc-safety-net/config.json
+    ln -sf {{ root }}/bin/with-agent-secrets ~/.local/bin/with-agent-secrets
+    ln -sf {{ root }}/bin/refresh-agent-secrets ~/.local/bin/refresh-agent-secrets
+    [ -f ~/.config/agent-secrets.env ] || {{ root }}/bin/refresh-agent-secrets || true
 
 _sync-lumen:
     ln -sf {{ root }}/lumen/lumen.config.json ~/.config/lumen/lumen.config.json
