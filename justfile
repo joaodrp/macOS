@@ -261,6 +261,7 @@ _sync-ai:
     ln -sf {{ root }}/bin/with-agent-secrets ~/.local/bin/with-agent-secrets
     ln -sf {{ root }}/bin/refresh-agent-secrets ~/.local/bin/refresh-agent-secrets
     [ -f ~/.config/agent-secrets.env ] || {{ root }}/bin/refresh-agent-secrets || true
+    {{ root }}/bin/merge-claude-mcp
 
 _sync-lumen:
     ln -sf {{ root }}/lumen/lumen.config.json ~/.config/lumen/lumen.config.json

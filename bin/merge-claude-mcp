@@ -1,0 +1,25 @@
+#!/bin/bash
+# Merge personal MCP servers into ~/.claude.json (Claude Code's user-scope
+# config) without touching Claude's own state (auth, project history,
+# counters). Servers load their API keys via the agent-secrets wrapper.
+# Idempotent.
+#
+# NOTE: a running Claude rewrites ~/.claude.json on exit, so run with Claude
+# closed (and restart it) for the change to stick and load.
+set -e
+
+command -v jq >/dev/null || { echo "merge-claude-mcp: jq not found" >&2; exit 0; }
+
+CLAUDE_JSON="$HOME/.claude.json"
+[ -f "$CLAUDE_JSON" ] || echo '{}' > "$CLAUDE_JSON"
+
+tmpfile="$(mktemp "${TMPDIR:-/tmp}/claude-json.XXXXXX")"
+jq '.mcpServers.perplexity = {
+  "type": "stdio",
+  "command": "with-agent-secrets",
+  "args": ["bunx", "-y", "@perplexity-ai/mcp-server"]
+} | .mcpServers.context7 = {
+  "type": "stdio",
+  "command": "with-agent-secrets",
+  "args": ["bunx", "-y", "@upstash/context7-mcp"]
+}' "$CLAUDE_JSON" > "$tmpfile" && mv "$tmpfile" "$CLAUDE_JSON"
