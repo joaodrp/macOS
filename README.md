@@ -48,6 +48,7 @@ just config
 - Automatic theme sync (delta, bat, fzf, mitmproxy, Claude Code) with macOS dark/light mode via [dark-notify](https://github.com/cormacrelf/dark-notify)
 - GNU coreutils prioritized over BSD versions
 - Global git hooks with gitleaks for secret detection
+- AI agents (Claude Code, Codex, opencode) share one `CLAUDE.md`, symlinked as each tool's `AGENTS.md`; Claude Code and Codex load Perplexity and Context7 MCP keys from a `chmod 600` env file materialized from 1Password (`refresh-agent-secrets`), so the servers start without an `op` prompt over SSH
 
 ## Local Overrides
 
