@@ -244,16 +244,16 @@ _sync-security:
 
 _sync-ai:
     [ -f ~/.config/bat/config ] || ln -s {{ root }}/bat/config ~/.config/bat/config
-    ln -sf {{ root }}/shared/AGENTS.md ~/AGENTS.md
+    ln -sf {{ root }}/claude/CLAUDE.md ~/AGENTS.md
     [ -f ~/.config/opencode/opencode.json ] || ln -s {{ root }}/opencode/opencode.json ~/.config/opencode/opencode.json
-    ln -sf {{ root }}/shared/AGENTS.md ~/.config/opencode/AGENTS.md
+    ln -sf {{ root }}/claude/CLAUDE.md ~/.config/opencode/AGENTS.md
     ln -sf {{ root }}/opencode/themes/gruvbox-dark-hard.json ~/.config/opencode/themes/gruvbox-dark-hard.json
     ln -sf {{ root }}/opencode/themes/gruvbox-light-hard.json ~/.config/opencode/themes/gruvbox-light-hard.json
     ln -sf {{ root }}/claude/CLAUDE.md ~/.claude/CLAUDE.md
     [ -f ~/.claude/settings.json ] || ln -s {{ root }}/claude/settings.json ~/.claude/settings.json
     ln -sf {{ root }}/claude/statusline.sh ~/.claude/hooks/statusline.sh
     [ -f ~/.codex/config.toml ] || ln -s {{ root }}/codex/config.toml ~/.codex/config.toml
-    ln -sf {{ root }}/shared/AGENTS.md ~/.codex/AGENTS.md
+    ln -sf {{ root }}/claude/CLAUDE.md ~/.codex/AGENTS.md
     [ -f ~/.cc-safety-net/config.json ] || ln -s {{ root }}/cc-safety-net/config.json ~/.cc-safety-net/config.json
 
 _sync-lumen:
