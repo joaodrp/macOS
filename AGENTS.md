@@ -29,7 +29,7 @@ This is a macOS dotfiles repository for setting up development machines.
 ├── yazi/             # yazi terminal file manager config (theme.toml)
 ├── lumen/            # lumen AI git diff viewer config
 ├── sesh/             # sesh smart session manager config
-├── swiftbar/         # SwiftBar menu bar plugins (Tailscale status)
+├── swiftbar/         # SwiftBar menu bar plugins (Tailscale, Control D)
 ├── mitmproxy/        # HTTP proxy config
 ├── codex/            # Codex CLI config
 ├── cc-safety-net/    # cc-safety-net custom rules

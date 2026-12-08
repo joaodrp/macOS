@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+# <xbar.title>Control D</xbar.title>
+# <xbar.desc>ctrld health checks and Control D shortcuts</xbar.desc>
+# <xbar.dependencies>ctrld,dig,tailscale,jq</xbar.dependencies>
+# <swiftbar.hideAbout>true</swiftbar.hideAbout>
+# <swiftbar.hideRunInTerminal>true</swiftbar.hideRunInTerminal>
+# <swiftbar.hideLastUpdated>true</swiftbar.hideLastUpdated>
+# <swiftbar.hideDisablePlugin>true</swiftbar.hideDisablePlugin>
+# <swiftbar.hideSwiftBar>true</swiftbar.hideSwiftBar>
+# <swiftbar.refreshOnOpen>true</swiftbar.refreshOnOpen>
+
+# A domain the Control D profile blocks: ctrld answers 0.0.0.0 when filtering works
+BLOCK_TEST=scorecardresearch.com
+TS=/opt/homebrew/bin/tailscale
+JQ=/opt/homebrew/bin/jq
+CTRLD=/usr/local/bin/ctrld
+# Optional local menu bar logo (template PNG, kept out of this repo); shield symbol otherwise
+ICON_FILE="$HOME/.local/share/swiftbar/controld-template.png"
+# Status dots (20x20 px at 144 dpi): green pass, red fail
+DOT_OK=iVBORw0KGgoAAAANSUhEUgAAABQAAAAUBAMAAAB/pwA+AAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAASUExURQAAADTHWTTHWTTHWTTHWTTHWScSbAkAAAAFdFJOUwAWdNZbzzokmwAAAAlwSFlzAAAWJQAAFiUBSVIk8AAAAENJREFUCNdjYCANMCoHK0KZrqGhoQ5gFguQFRoCZoqCmKECIKYqmKkAYpqCmQYgJpgVGoAmiqQWyQQkc5FsQ3YDXgAAuEUVc8+npwcAAAAASUVORK5CYII=
+DOT_FAIL=iVBORw0KGgoAAAANSUhEUgAAABQAAAAUBAMAAAB/pwA+AAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAASUExURQAAAP87MP87MP87MP87MP87MBUoiuoAAAAFdFJOUwAWdNZbzzokmwAAAAlwSFlzAAAWJQAAFiUBSVIk8AAAAENJREFUCNdjYCANMCoHK0KZrqGhoQ5gFguQFRoCZoqCmKECIKYqmKkAYpqCmQYgJpgVGoAmiqQWyQQkc5FsQ3YDXgAAuEUVc8+npwcAAAAASUVORK5CYII=
+
+ask() { /usr/bin/dig +short +time=2 +tries=1 "$1" @127.0.0.1 2>/dev/null; }
+
+rows=()
+failed=0
+check() { # $1=label $2=tooltip, then the test command
+  local label=$1 tip=$2 img=$DOT_OK
+  shift 2
+  if ! "$@" >/dev/null 2>&1; then img=$DOT_FAIL; failed=$((failed + 1)); fi
+  # refresh=true keeps the row clickable (re-runs the checks)
+  rows+=("$label | image=$img tooltip=\"$tip\" refresh=true")
+}
+
+running() { launchctl print system/ctrld 2>/dev/null | grep -q 'state = running'; }
+dns_is_ctrld() {
+  [ "$(scutil --dns | awk '/^resolver #1$/{f=1; next} /^resolver/{f=0} f && /nameserver\[0\]/{print $3; exit}')" = 127.0.0.1 ]
+}
+reaches_controld() { ask verify.controld.com | grep -qx 'api.controld.com.'; }
+filters() { ask "$BLOCK_TEST" | grep -qx '0.0.0.0'; }
+tailnet_split() { ask "$1" | grep -q '^100\.'; }
+
+check "ctrld service running" "launchd job system/ctrld" running
+check "System DNS uses ctrld" "First resolver is 127.0.0.1" dns_is_ctrld
+check "Control D reachable" "verify.controld.com resolves via ctrld" reaches_controld
+check "Filtering active" "$BLOCK_TEST is blocked (0.0.0.0)" filters
+self=$("$TS" status --json 2>/dev/null | "$JQ" -r '.Self.DNSName // empty' 2>/dev/null | sed 's/\.$//')
+if [ -n "$self" ]; then
+  check "Tailnet names via Tailscale" "$self resolves to a 100.x address" tailnet_split "$self"
+fi
+
+if ! running; then echo "| sfimage=shield.slash"
+elif [ "$failed" -gt 0 ]; then echo "| sfimage=exclamationmark.shield"
+elif [ -f "$ICON_FILE" ]; then echo "| templateImage=$(base64 < "$ICON_FILE" | tr -d '\n')"
+else echo "| sfimage=checkmark.shield"; fi
+echo "---"
+if [ "$failed" -eq 0 ]; then echo "Control D: protected"; else echo "Control D: $failed check(s) failing"; fi
+echo "---"
+printf '%s\n' "${rows[@]}"
+echo "---"
+echo "Open dashboard | href=https://controld.com/dashboard"
+echo "Configuration status page | href=https://controld.com/config"
+echo "Restart ctrld... | bash=/usr/bin/sudo param1=$CTRLD param2=restart terminal=true refresh=true"
