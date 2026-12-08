@@ -20,6 +20,8 @@ cask "mactex"
 cask "sdformatter"
 # 3D CAD modeling
 cask "shapr3d"
+# Menu bar plugins (Tailscale status for tailscaled)
+cask "swiftbar"
 # Messaging app
 cask "telegram"
 # Home automation

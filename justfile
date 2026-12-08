@@ -18,7 +18,7 @@ all: brew-all sync fish plugins config
 
 # Symlink all configs to standard locations
 [group('setup')]
-sync: _sync-dirs _sync-fish _sync-editors _sync-terminal _sync-git _sync-security _sync-ai _sync-sesh _sync-lumen _sync-misc _sync-local _sync-launchd _sync-permissions
+sync: _sync-dirs _sync-fish _sync-editors _sync-terminal _sync-git _sync-security _sync-ai _sync-sesh _sync-lumen _sync-misc _sync-swiftbar _sync-local _sync-launchd _sync-permissions
 
 # Install main Brewfile packages
 [group('brew')]
@@ -132,6 +132,7 @@ clean:
     rm -f ~/.config/yazi/init.lua
     rm -f ~/.config/yazi/flavors/gruvbox-dark-hard.yazi
     rm -f ~/.config/yazi/flavors/gruvbox-light-hard.yazi
+    -defaults delete com.ameba.SwiftBar PluginDirectory 2>/dev/null
 
 # --- Private recipes (underscore prefix hides from --list) ---
 
@@ -269,6 +270,15 @@ _sync-misc:
     ln -sf /Applications/cmux.app/Contents/Resources/bin/claude ~/.local/bin/ccc
     [ -f ~/.hushlogin ] || ln -s {{ root }}/.hushlogin ~/.hushlogin
     [ -f ~/.psqlrc ] || ln -s {{ root }}/.psqlrc ~/.psqlrc
+
+# SwiftBar (personal Brewfile): load plugins from the repo and start at login
+_sync-swiftbar:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ -d /Applications/SwiftBar.app ] || { echo "SwiftBar.app not found, skipping"; exit 0; }
+    defaults write com.ameba.SwiftBar PluginDirectory "{{ root }}/swiftbar"
+    osascript -e 'tell application "System Events" to get the name of every login item' | grep -q SwiftBar || \
+        osascript -e 'tell application "System Events" to make login item at end with properties {path:"/Applications/SwiftBar.app", hidden:true}' >/dev/null
 
 _sync-local:
     [ -f ~/.ssh/config.local ] || touch ~/.ssh/config.local
