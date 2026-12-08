@@ -268,6 +268,8 @@ brew "steipete/tap/summarize"
 cask "1password"
 # Command-line helper for the 1Password password manager
 cask "1password-cli"
+# Google Antigravity agent CLI (agy)
+cask "antigravity-cli"
 # Application uninstaller
 cask "appcleaner"
 # Battery management app
