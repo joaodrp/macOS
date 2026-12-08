@@ -58,45 +58,71 @@ daemons:
     [ "$(id -u)" -eq 0 ] || { echo "Run with sudo: sudo just daemons"; exit 1; }
     # Root daemons must not run binaries the user can modify (/opt/homebrew is user-owned),
     # so each one runs a root-owned copy in /usr/local/bin.
-    deploy() { # $1=Homebrew binary $2=root-owned copy; succeeds only when the copy changed
+    stale() { # $1=Homebrew binary $2=root-owned copy
         [ -x "$1" ] || { echo "Missing $1; brew install it first"; exit 1; }
-        if [ ! -L "$2" ] && cmp -s "$1" "$2"; then return 1; fi
+        [ -L "$2" ] || ! cmp -s "$1" "$2"
+    }
+    deploy() { # $1=Homebrew binary $2=root-owned copy
+        install -d -o root -g wheel -m 755 "$(dirname "$2")"
         install -o root -g wheel -m 755 "$1" "$2.new"
         mv -f "$2.new" "$2"
         echo "Deployed $2"
     }
+    loaded() { launchctl print "system/$1" >/dev/null 2>&1; }
+    running() { launchctl print "system/$1" 2>/dev/null | grep -q 'state = running'; }
+    start() { # $1=label $2=plist: restart the daemon, loading it when unloaded
+        if loaded "$1"; then launchctl kickstart -k "system/$1"; else launchctl bootstrap system "$2"; fi
+    }
     reload() { # $1=label $2=plist: re-read the plist and start the daemon
         launchctl bootout "system/$1" 2>/dev/null || true
-        while launchctl print "system/$1" >/dev/null 2>&1; do sleep 0.5; done
+        for _ in $(seq 20); do loaded "$1" || break; sleep 0.5; done
         launchctl bootstrap system "$2"
     }
     pb=/usr/libexec/PlistBuddy
+    set_key() { # $1=plist $2=key $3=type $4=value; succeeds only when the plist changed
+        [ "$($pb -c "Print :$2" "$1" 2>/dev/null || true)" != "$4" ] || return 1
+        $pb -c "Delete :$2" "$1" 2>/dev/null || true
+        $pb -c "Add :$2 $3 $4" "$1"
+    }
 
-    ts_plist=/Library/LaunchDaemons/com.tailscale.tailscaled.plist
-    if [ -f "$ts_plist" ]; then
-        changed=false; keepalive=false
-        deploy /opt/homebrew/opt/tailscale/bin/tailscaled /usr/local/bin/tailscaled && changed=true
-        # Tailscale's installer sets RunAtLoad only; also restart it if it exits
-        $pb -c 'Print :KeepAlive' "$ts_plist" >/dev/null 2>&1 || { $pb -c 'Add :KeepAlive bool true' "$ts_plist"; keepalive=true; }
-        if $keepalive; then reload com.tailscale.tailscaled "$ts_plist"
-        elif $changed; then launchctl kickstart -k system/com.tailscale.tailscaled; fi
+    label=com.tailscale.tailscaled
+    plist=/Library/LaunchDaemons/$label.plist
+    if [ -f "$plist" ]; then
+        changed=false; edited=false
+        if stale /opt/homebrew/opt/tailscale/bin/tailscaled /usr/local/bin/tailscaled; then
+            deploy /opt/homebrew/opt/tailscale/bin/tailscaled /usr/local/bin/tailscaled
+            changed=true
+        fi
+        # Run the copy, and restart it if it exits (Tailscale's installer sets RunAtLoad only)
+        if $pb -c 'Print :Program' "$plist" >/dev/null 2>&1; then
+            if set_key "$plist" Program string /usr/local/bin/tailscaled; then edited=true; fi
+        elif set_key "$plist" ProgramArguments:0 string /usr/local/bin/tailscaled; then edited=true; fi
+        if set_key "$plist" KeepAlive bool true; then edited=true; fi
+        if $edited; then reload "$label" "$plist"
+        elif $changed || ! running "$label"; then start "$label" "$plist"; fi
     fi
 
-    ctrld_plist=/Library/LaunchDaemons/ctrld.plist
-    if [ -f "$ctrld_plist" ]; then
+    label=ctrld
+    plist=/Library/LaunchDaemons/$label.plist
+    if [ -f "$plist" ]; then
         changed=false
-        deploy /opt/homebrew/opt/ctrld/bin/ctrld /usr/local/bin/ctrld && changed=true
+        if stale /opt/homebrew/opt/ctrld/bin/ctrld /usr/local/bin/ctrld; then
+            deploy /opt/homebrew/opt/ctrld/bin/ctrld /usr/local/bin/ctrld
+            changed=true
+        fi
         # `ctrld start` with flags re-registers the service with the binary that runs it
-        if [ "$($pb -c 'Print :ProgramArguments:0' "$ctrld_plist")" != /usr/local/bin/ctrld ]; then
+        if [ "$($pb -c 'Print :ProgramArguments:0' "$plist" 2>/dev/null || true)" != /usr/local/bin/ctrld ]; then
             /usr/local/bin/ctrld start --config /etc/controld/ctrld.toml --intercept-mode off
-        elif $changed; then launchctl kickstart -k system/ctrld; fi
+        elif $changed || ! running "$label"; then start "$label" "$plist"; fi
     fi
 
     sleep 2
+    failed=0
     for label in com.tailscale.tailscaled ctrld; do
-        if launchctl print "system/$label" 2>/dev/null | grep -q 'state = running'; then echo "$label: running"
-        elif launchctl print "system/$label" >/dev/null 2>&1; then echo "$label: NOT running"; fi
+        [ -f "/Library/LaunchDaemons/$label.plist" ] || continue
+        if running "$label"; then echo "$label: running"; else echo "$label: NOT running"; failed=1; fi
     done
+    exit "$failed"
 
 # Remove all symlinked configs
 [group('system')]

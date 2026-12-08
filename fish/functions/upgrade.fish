@@ -9,7 +9,7 @@ function upgrade -d "update and upgrade brew, fish, fisher and mac app store"
     set -l stale
     for d in tailscaled:/opt/homebrew/opt/tailscale/bin/tailscaled:com.tailscale.tailscaled ctrld:/opt/homebrew/opt/ctrld/bin/ctrld:ctrld
         set -l f (string split : $d)
-        test -f /Library/LaunchDaemons/$f[3].plist; or continue
+        test -f /Library/LaunchDaemons/$f[3].plist; and test -x $f[2]; or continue
         if test -L /usr/local/bin/$f[1]; or not cmp -s $f[2] /usr/local/bin/$f[1]
             set -a stale $f[1]
         end
