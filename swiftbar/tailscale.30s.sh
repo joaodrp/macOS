@@ -7,6 +7,7 @@
 # <swiftbar.hideLastUpdated>true</swiftbar.hideLastUpdated>
 # <swiftbar.hideDisablePlugin>true</swiftbar.hideDisablePlugin>
 # <swiftbar.hideSwiftBar>true</swiftbar.hideSwiftBar>
+# <swiftbar.refreshOnOpen>true</swiftbar.refreshOnOpen>
 
 TS=/opt/homebrew/bin/tailscale
 JQ=/opt/homebrew/bin/jq
@@ -45,4 +46,3 @@ if [ "$state" = "Running" ]; then
 else
   echo "Connect | bash=$TS param1=up param2=--ssh param3=--accept-dns=true param4=--hostname=$host terminal=false refresh=true"
 fi
-echo "Refresh | refresh=true"
