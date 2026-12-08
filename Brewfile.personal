@@ -4,6 +4,8 @@ tap "mobile-dev-inc/tap"
 brew "cloudflared"
 # Control D DNS proxy (config lives in /etc/controld, not in this repo)
 brew "ctrld"
+# Control D API client (menu bar device and profile check)
+brew "joaodrp/tap/cdctl"
 # Mobile UI testing framework
 brew "mobile-dev-inc/tap/maestro"
 # VPN and mesh networking (open-source tailscaled, enables Tailscale SSH)

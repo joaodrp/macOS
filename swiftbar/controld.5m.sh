@@ -14,6 +14,9 @@ BLOCK_TEST=scorecardresearch.com
 TS=/opt/homebrew/bin/tailscale
 JQ=/opt/homebrew/bin/jq
 CTRLD=/usr/local/bin/ctrld
+CDCTL=/opt/homebrew/bin/cdctl
+# This Mac's device name in the Control D account
+DEVICE=$(scutil --get LocalHostName 2>/dev/null)
 # Optional local menu bar logo (template PNG, kept out of this repo); shield symbol otherwise
 ICON_FILE="$HOME/.local/share/swiftbar/controld-template.png"
 # Status dots (20x20 px at 144 dpi): green pass, red fail
@@ -49,6 +52,24 @@ if [ -n "$self" ]; then
   check "Tailnet names via Tailscale" "$self resolves to a 100.x address" tailnet_split "$self"
 fi
 
+# Account side (optional): the device must exist and be active, or Control D answers unfiltered
+account=()
+if [ -x "$CDCTL" ] && [ -n "$DEVICE" ]; then
+  dev=$("$CDCTL" device get "$DEVICE" --json -q --timeout 5 2>/dev/null)
+  case $? in
+    0)
+      status=$(printf '%s' "$dev" | "$JQ" -r '.status // "unknown"')
+      profile=$(printf '%s' "$dev" | "$JQ" -r '.profile.name // "no profile"' | tr -d '|\n')
+      device_active() { [ "$status" = active ]; }
+      check "Device $DEVICE active" "Control D device status: $status" device_active
+      account+=("Profile: $profile | sfimage=list.bullet.rectangle href=https://controld.com/dashboard/profiles")
+      ;;
+    3) check "Device $DEVICE in account" "No Control D device named $DEVICE" false ;;
+    4) account+=("cdctl not signed in | sfimage=person.crop.circle.badge.exclamationmark tooltip=\"Run: cdctl auth login --token-stdin\" bash=$CDCTL param1=auth param2=status terminal=true") ;;
+    *) account+=("Control D API unreachable | sfimage=icloud.slash tooltip=\"cdctl device get $DEVICE failed\" refresh=true") ;;
+  esac
+fi
+
 if ! running; then echo "| sfimage=shield.slash"
 elif [ "$failed" -gt 0 ]; then echo "| sfimage=exclamationmark.shield"
 elif [ -f "$ICON_FILE" ]; then echo "| templateImage=$(base64 < "$ICON_FILE" | tr -d '\n')"
@@ -57,6 +78,7 @@ echo "---"
 if [ "$failed" -eq 0 ]; then echo "Control D: protected"; else echo "Control D: $failed check(s) failing"; fi
 echo "---"
 printf '%s\n' "${rows[@]}"
+[ ${#account[@]} -gt 0 ] && printf '%s\n' "${account[@]}"
 echo "---"
 echo "Open dashboard | href=https://controld.com/dashboard"
 echo "Configuration status page | href=https://controld.com/config"
