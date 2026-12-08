@@ -10,6 +10,8 @@ tap "oven-sh/bun"
 tap "shopify/shopify"
 tap "productdevbook/tap"
 tap "steipete/tap"
+# Desktop app automation for AI agents via the accessibility tree
+brew "agent-desktop"
 # Automate deployment, configuration, and upgrading
 brew "ansible"
 # Record and share terminal sessions

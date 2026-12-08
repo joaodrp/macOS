@@ -87,6 +87,11 @@ In a codebase with a test suite:
 - **`agent-browser` CLI** - Browser automation and web testing; prefer it over any built-in browser tools. Also the fallback for JS-heavy or authenticated pages that `defuddle` cannot read.
 - **Perplexity MCP** - Deep research on complex topics requiring synthesis from multiple sources.
 
+### Computer Use
+
+- **`agent-desktop` CLI** - Computer use for native desktop apps (System Settings, Finder, menu bar apps) via the accessibility tree; prefer it over any built-in computer-use tools. Read `agent-desktop skills get desktop` and `agent-desktop skills get platform` before first use in a session. Websites still go through `agent-browser`.
+- Snapshots, screenshots and clipboard reads can hold private desktop content: keep them out of logs, commits and uploads.
+
 ## Meta
 
 - Never edit this preferences file on your own initiative. When something reads like a
