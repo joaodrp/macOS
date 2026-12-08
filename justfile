@@ -50,6 +50,54 @@ plugins: _vim-plugins _tmux-plugins _docker-completions _npm-global _yazi-flavor
 config:
     {{ root }}/macos
 
+# Install root-owned copies of the tailscaled/ctrld daemons from Homebrew and restart them (sudo)
+[group('system')]
+daemons:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    [ "$(id -u)" -eq 0 ] || { echo "Run with sudo: sudo just daemons"; exit 1; }
+    # Root daemons must not run binaries the user can modify (/opt/homebrew is user-owned),
+    # so each one runs a root-owned copy in /usr/local/bin.
+    deploy() { # $1=Homebrew binary $2=root-owned copy; succeeds only when the copy changed
+        [ -x "$1" ] || { echo "Missing $1; brew install it first"; exit 1; }
+        if [ ! -L "$2" ] && cmp -s "$1" "$2"; then return 1; fi
+        install -o root -g wheel -m 755 "$1" "$2.new"
+        mv -f "$2.new" "$2"
+        echo "Deployed $2"
+    }
+    reload() { # $1=label $2=plist: re-read the plist and start the daemon
+        launchctl bootout "system/$1" 2>/dev/null || true
+        while launchctl print "system/$1" >/dev/null 2>&1; do sleep 0.5; done
+        launchctl bootstrap system "$2"
+    }
+    pb=/usr/libexec/PlistBuddy
+
+    ts_plist=/Library/LaunchDaemons/com.tailscale.tailscaled.plist
+    if [ -f "$ts_plist" ]; then
+        changed=false; keepalive=false
+        deploy /opt/homebrew/opt/tailscale/bin/tailscaled /usr/local/bin/tailscaled && changed=true
+        # Tailscale's installer sets RunAtLoad only; also restart it if it exits
+        $pb -c 'Print :KeepAlive' "$ts_plist" >/dev/null 2>&1 || { $pb -c 'Add :KeepAlive bool true' "$ts_plist"; keepalive=true; }
+        if $keepalive; then reload com.tailscale.tailscaled "$ts_plist"
+        elif $changed; then launchctl kickstart -k system/com.tailscale.tailscaled; fi
+    fi
+
+    ctrld_plist=/Library/LaunchDaemons/ctrld.plist
+    if [ -f "$ctrld_plist" ]; then
+        changed=false
+        deploy /opt/homebrew/opt/ctrld/bin/ctrld /usr/local/bin/ctrld && changed=true
+        # `ctrld start` with flags re-registers the service with the binary that runs it
+        if [ "$($pb -c 'Print :ProgramArguments:0' "$ctrld_plist")" != /usr/local/bin/ctrld ]; then
+            /usr/local/bin/ctrld start --config /etc/controld/ctrld.toml --intercept-mode off
+        elif $changed; then launchctl kickstart -k system/ctrld; fi
+    fi
+
+    sleep 2
+    for label in com.tailscale.tailscaled ctrld; do
+        if launchctl print "system/$label" 2>/dev/null | grep -q 'state = running'; then echo "$label: running"
+        elif launchctl print "system/$label" >/dev/null 2>&1; then echo "$label: NOT running"; fi
+    done
+
 # Remove all symlinked configs
 [group('system')]
 [confirm('This will remove all symlinked configs. Continue?')]
