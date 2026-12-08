@@ -4,6 +4,8 @@ tap "mobile-dev-inc/tap"
 brew "cloudflared"
 # Mobile UI testing framework
 brew "mobile-dev-inc/tap/maestro"
+# VPN and mesh networking (open-source tailscaled, enables Tailscale SSH)
+brew "tailscale"
 # Remote desktop application
 cask "anydesk"
 # OpenAI's ChatGPT desktop app
@@ -18,8 +20,6 @@ cask "mactex"
 cask "sdformatter"
 # 3D CAD modeling
 cask "shapr3d"
-# VPN and mesh networking
-cask "tailscale-app"
 # Messaging app
 cask "telegram"
 # Home automation
