@@ -36,26 +36,33 @@ check() { # $1=label $2=tooltip, then the test command
 }
 
 running() { launchctl print system/ctrld 2>/dev/null | grep -q 'state = running'; }
-dns_is_ctrld() {
-  [ "$(scutil --dns | awk '/^resolver #1$/{f=1; next} /^resolver/{f=0} f && /nameserver\[0\]/{print $3; exit}')" = 127.0.0.1 ]
+dns_is_ctrld() { # every nameserver of the default (unscoped) resolver is ctrld
+  local ns
+  ns=$(scutil --dns | awk '/^DNS configuration \(for scoped/{exit} /^resolver #1$/{f=1; next} /^resolver/{f=0} f && /nameserver\[[0-9]+\]/{print $3}' | sort -u)
+  [ "$ns" = 127.0.0.1 ]
 }
 reaches_controld() { ask verify.controld.com | grep -qx 'api.controld.com.'; }
 filters() { ask "$BLOCK_TEST" | grep -qx '0.0.0.0'; }
 tailnet_split() { ask "$1" | grep -q '^100\.'; }
 
-check "ctrld service running" "launchd job system/ctrld" running
-check "System DNS uses ctrld" "First resolver is 127.0.0.1" dns_is_ctrld
-check "Control D reachable" "verify.controld.com resolves via ctrld" reaches_controld
-check "Filtering active" "$BLOCK_TEST is blocked (0.0.0.0)" filters
-self=$("$TS" status --json 2>/dev/null | "$JQ" -r '.Self.DNSName // empty' 2>/dev/null | sed 's/\.$//')
-if [ -n "$self" ]; then
-  check "Tailnet names via Tailscale" "$self resolves to a 100.x address" tailnet_split "$self"
+up=false
+running && up=true
+check "ctrld service running" "launchd job system/ctrld" $up
+check "System DNS uses ctrld" "Every default nameserver is 127.0.0.1" dns_is_ctrld
+# With ctrld down every lookup below would only time out, so skip them
+if $up; then
+  check "Control D reachable" "verify.controld.com resolves via ctrld" reaches_controld
+  check "Filtering active" "$BLOCK_TEST is blocked (0.0.0.0)" filters
+  self=$("$TS" status --json 2>/dev/null | "$JQ" -r 'select(.BackendState == "Running") | .Self.DNSName // empty' 2>/dev/null | sed 's/\.$//')
+  if [ -n "$self" ]; then
+    check "Tailnet names via Tailscale" "$self resolves to a 100.x address" tailnet_split "$self"
+  fi
 fi
 
 # Account side (optional): the device must exist and be active, or Control D answers unfiltered
 account=()
-if [ -x "$CDCTL" ] && [ -n "$DEVICE" ]; then
-  dev=$("$CDCTL" device get "$DEVICE" --json -q --timeout 5 2>/dev/null)
+if $up && [ -x "$CDCTL" ] && [ -n "$DEVICE" ]; then
+  dev=$("$CDCTL" device get "$DEVICE" --json -q --no-retry --timeout 3 2>/dev/null)
   case $? in
     0)
       status=$(printf '%s' "$dev" | "$JQ" -r '.status // "unknown"')
@@ -70,7 +77,7 @@ if [ -x "$CDCTL" ] && [ -n "$DEVICE" ]; then
   esac
 fi
 
-if ! running; then echo "| sfimage=shield.slash"
+if ! $up; then echo "| sfimage=shield.slash"
 elif [ "$failed" -gt 0 ]; then echo "| sfimage=exclamationmark.shield"
 elif [ -f "$ICON_FILE" ]; then echo "| templateImage=$(base64 < "$ICON_FILE" | tr -d '\n')"
 else echo "| sfimage=checkmark.shield"; fi
@@ -82,4 +89,10 @@ printf '%s\n' "${rows[@]}"
 echo "---"
 echo "Open dashboard | href=https://controld.com/dashboard"
 echo "Configuration status page | href=https://controld.com/config"
-echo "Restart ctrld... | bash=/usr/bin/sudo param1=$CTRLD param2=restart terminal=true refresh=true"
+if $up; then
+  echo "Restart ctrld... | bash=/usr/bin/sudo param1=$CTRLD param2=restart terminal=true refresh=true"
+else
+  # `ctrld restart` aborts on a stopped (unloaded) service: load it, or kick a loaded one
+  start="launchctl bootstrap system /Library/LaunchDaemons/ctrld.plist 2>/dev/null || launchctl kickstart -k system/ctrld"
+  echo "Start ctrld... | bash=/usr/bin/sudo param1=/bin/sh param2=-c param3=\"$start\" terminal=true refresh=true"
+fi
