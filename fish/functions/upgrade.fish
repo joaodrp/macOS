@@ -26,8 +26,12 @@ function upgrade -d "update and upgrade brew, fish, fisher and mac app store"
     if command -q cdctl; and command -q tailscale
         echo ''
         echo (set_color --bold blue)':: Syncing tailnet names to Control D'(set_color normal)
-        if not cdctl auth status -q >/dev/null 2>&1
+        cdctl auth status -q --no-retry --timeout 5 >/dev/null 2>&1
+        set -l auth $status
+        if test $auth -eq 4
             echo (set_color yellow)'Skipped: cdctl is not signed in (cdctl auth login --token-stdin)'(set_color normal)
+        else if test $auth -ne 0
+            echo (set_color yellow)"Skipped: Control D API unreachable (cdctl exit $auth)"(set_color normal)
         else if not just --justfile $repo/justfile controld-tailnet
             echo (set_color yellow)'Skipped: Control D sync failed; rerun `just controld-tailnet`'(set_color normal)
         end

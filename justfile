@@ -79,10 +79,18 @@ daemons:
         launchctl bootstrap system "$2"
     }
     pb=/usr/libexec/PlistBuddy
-    set_key() { # $1=plist $2=key $3=type $4=value; succeeds only when the plist changed
-        [ "$($pb -c "Print :$2" "$1" 2>/dev/null || true)" != "$4" ] || return 1
-        $pb -c "Delete :$2" "$1" 2>/dev/null || true
-        $pb -c "Add :$2 $3 $4" "$1"
+    set_key() { # $1=plist $2=key $3=type $4=value; sets edited=true when it changes the plist
+        local cur
+        cur=$($pb -c "Print :$2" "$1" 2>/dev/null || true)
+        [ "$cur" != "$4" ] || return 0
+        # Set keeps the key in place; a missing key or one of another type (a KeepAlive dict) is re-added
+        if [ -z "$cur" ] || ! $pb -c "Set :$2 $4" "$1" 2>/dev/null; then
+            $pb -c "Delete :$2" "$1" 2>/dev/null || true
+            $pb -c "Add :$2 $3 $4" "$1"
+        fi
+        # PlistBuddy exits 0 even when it cannot save, so read the value back
+        [ "$($pb -c "Print :$2" "$1" 2>/dev/null || true)" = "$4" ] || { echo "Could not set $2 in $1"; exit 1; }
+        edited=true
     }
 
     label=com.tailscale.tailscaled
@@ -94,10 +102,13 @@ daemons:
             changed=true
         fi
         # Run the copy, and restart it if it exits (Tailscale's installer sets RunAtLoad only)
+        # (set_key runs outside any condition, so a failed write aborts under set -e)
         if $pb -c 'Print :Program' "$plist" >/dev/null 2>&1; then
-            if set_key "$plist" Program string /usr/local/bin/tailscaled; then edited=true; fi
-        elif set_key "$plist" ProgramArguments:0 string /usr/local/bin/tailscaled; then edited=true; fi
-        if set_key "$plist" KeepAlive bool true; then edited=true; fi
+            set_key "$plist" Program string /usr/local/bin/tailscaled
+        else
+            set_key "$plist" ProgramArguments:0 string /usr/local/bin/tailscaled
+        fi
+        set_key "$plist" KeepAlive bool true
         if $edited; then reload "$label" "$plist"
         elif $changed || ! running "$label"; then start "$label" "$plist"; fi
     fi
@@ -126,39 +137,53 @@ daemons:
 
 # Spoof tailnet names in a Control D profile, so devices resolving through Control D reach them ("-n" = dry run)
 [group('system')]
-controld-tailnet profile="Aggressive" dry="":
+controld-tailnet $profile="Aggressive" $dry="":
     #!/usr/bin/env bash
     set -euo pipefail
-    profile="{{ profile }}" dry="{{ dry }}" folder=Tailscale
+    export LC_ALL=C
+    case "$profile" in -n|--dry-run) dry=$profile; profile=Aggressive ;; esac
+    case "$dry" in ""|-n|--dry-run) ;; *) echo "Usage: just controld-tailnet [profile] [-n]"; exit 2 ;; esac
+    folder=Tailscale comment="tailnet (just controld-tailnet)"
     api=(cdctl -p "$profile" -q -y)
     n=(); [ -z "$dry" ] || n=(--dry-run)
-    # hostname <tab> IPv4 <tab> IPv6 for every tailnet node with a MagicDNS name
-    want=$(tailscale status --json | jq -r '[.Self] + [.Peer // {} | .[]] | .[]
+    status=$(tailscale status --json)
+    # A stopped or starting node lists no peers, and syncing then would delete their rules
+    [ "$(jq -r '.BackendState // ""' <<<"$status")" = Running ] || { echo "Tailscale is not running; nothing synced"; exit 1; }
+    # hostname <tab> IPv4 <tab> IPv6 for every node under this tailnet's MagicDNS suffix
+    want=$(jq -r '(.MagicDNSSuffix // "") as $s | select($s != "") | ([.Self] + [.Peer // {} | .[]])[]
         | [(.DNSName // "" | rtrimstr(".")), ((.TailscaleIPs // []) | map(select(test("^100\\."))) | .[0] // ""),
            ((.TailscaleIPs // []) | map(select(contains(":"))) | .[0] // "")]
-        | select(.[0] | test("^[a-z0-9][a-z0-9.-]*\\.ts\\.net$")) | select(.[1] != "") | @tsv' | sort -u)
-    [ -n "$want" ] || { echo "No tailnet nodes found; is Tailscale running?"; exit 1; }
+        | select((.[0] | endswith("." + $s) and test("^[a-z0-9][a-z0-9.-]*$")) and .[1] != "") | @tsv' <<<"$status" | sort -u)
+    [ -n "$want" ] || { echo "No tailnet names found; nothing synced"; exit 1; }
+    # Reads fail loudly: treating a failed read as "no rules" would recreate or delete rules
+    folders=$(cdctl -p "$profile" -q folder list --json)
+    rules=$(cdctl -p "$profile" -q rule list --json)
     in_folder=(--folder "$folder")
-    if ! cdctl -p "$profile" -q folder list --json | jq -e --arg f "$folder" 'any(.[]; .name == $f)' >/dev/null; then
+    if ! jq -e --arg f "$folder" 'any(.[]; .name == $f)' <<<"$folders" >/dev/null; then
         "${api[@]}" folder create "$folder" ${n[@]+"${n[@]}"}
         [ -z "$dry" ] || in_folder=() # a dry run creates no folder to put rules in
     fi
-    have=$(cdctl -p "$profile" -q rule list --folder "$folder" --json 2>/dev/null |
-        jq -r '.[] | [.hostname, (.via // ""), (.via6 // "")] | @tsv' | sort -u) || have=""
+    # hostname <tab> IPv4 <tab> IPv6 <tab> action <tab> enabled <tab> folder, for every rule in the profile
+    have=$(jq -r '.[] | [.hostname, (.via // ""), (.via6 // ""), (.action // ""), (.enabled | tostring), (.folder // "")] | @tsv' <<<"$rules")
     while IFS=$'\t' read -r host v4 v6; do
-        line=$(printf '%s\t%s\t%s' "$host" "$v4" "$v6")
-        if grep -qxF "$line" <<<"$have"; then continue; fi
+        cur=$(awk -F'\t' -v h="$host" '$1 == h' <<<"$have")
+        [ "$cur" != "$(printf '%s\t%s\t%s\tspoof\ttrue\t%s' "$host" "$v4" "$v6" "$folder")" ] || continue
         args=(--action spoof --via "$v4" --enabled)
         [ -z "$v6" ] || args+=(--via6 "$v6")
-        if cut -f1 <<<"$have" | grep -qxF "$host"; then
-            echo "update $host"; "${api[@]}" rule update "$host" "${args[@]}" ${n[@]+"${n[@]}"}
-        else
-            echo "create $host"; "${api[@]}" rule create "$host" "${args[@]}" ${in_folder[@]+"${in_folder[@]}"} --comment "tailnet (just controld-tailnet)" ${n[@]+"${n[@]}"}
+        # `rule update` merges, so it cannot clear an IPv6 target: recreate the rule instead
+        if [ -n "$cur" ] && { [ -n "$v6" ] || [ -z "$(cut -f3 <<<"$cur")" ]; }; then
+            echo "update $host"; "${api[@]}" rule update "$host" "${args[@]}" ${in_folder[@]+"${in_folder[@]}"} ${n[@]+"${n[@]}"}
+            continue
         fi
+        if [ -n "$cur" ]; then echo "delete $host"; "${api[@]}" rule delete "$host" ${n[@]+"${n[@]}"}; fi
+        echo "create $host"; "${api[@]}" rule create "$host" "${args[@]}" ${in_folder[@]+"${in_folder[@]}"} --comment "$comment" ${n[@]+"${n[@]}"}
     done <<<"$want"
-    # Drop rules for nodes that left the tailnet
-    stale=$(comm -23 <(cut -f1 <<<"$have" | grep . | sort -u || true) <(cut -f1 <<<"$want" | sort -u))
-    for host in $stale; do echo "delete $host"; "${api[@]}" rule delete "$host" ${n[@]+"${n[@]}"}; done
+    # Drop the folder's rules for nodes that left the tailnet
+    stale=$(awk -F'\t' -v f="$folder" '$6 == f { print $1 }' <<<"$have" | sort -u | comm -23 - <(cut -f1 <<<"$want" | sort -u))
+    while IFS= read -r host; do
+        [ -n "$host" ] || continue
+        echo "delete $host"; "${api[@]}" rule delete "$host" ${n[@]+"${n[@]}"}
+    done <<<"$stale"
     echo "$profile: $(wc -l <<<"$want" | tr -d ' ') tailnet names in folder $folder"
 
 # Remove all symlinked configs
