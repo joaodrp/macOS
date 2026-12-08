@@ -93,6 +93,6 @@ if $up; then
   echo "Restart ctrld... | bash=/usr/bin/sudo param1=$CTRLD param2=restart terminal=true refresh=true"
 else
   # `ctrld restart` aborts on a stopped (unloaded) service: load it, or kick a loaded one
-  start="launchctl bootstrap system /Library/LaunchDaemons/ctrld.plist 2>/dev/null || launchctl kickstart -k system/ctrld"
+  start="if launchctl print system/ctrld >/dev/null 2>&1; then launchctl kickstart -k system/ctrld; else launchctl bootstrap system /Library/LaunchDaemons/ctrld.plist; fi"
   echo "Start ctrld... | bash=/usr/bin/sudo param1=/bin/sh param2=-c param3=\"$start\" terminal=true refresh=true"
 fi
