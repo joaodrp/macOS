@@ -329,6 +329,8 @@ cask "raycast"
 cask "radiola"
 # GUI for Redis databases
 cask "redis-insight"
+# Terminal multiplexer with persistent sessions
+cask "rex-app"
 # Store SSH keys in the Secure Enclave
 cask "secretive"
 # Team communication and collaboration software
