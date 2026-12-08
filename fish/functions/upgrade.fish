@@ -5,6 +5,8 @@ function upgrade -d "update and upgrade brew, fish, fisher and mac app store"
     brew upgrade --greedy
     brew cleanup
 
+    set -l repo (path dirname (path dirname (path dirname (path resolve (status filename)))))
+
     # Root daemons run root-owned copies (see `just daemons`); refresh them when Homebrew's differ
     set -l stale
     for d in tailscaled:/opt/homebrew/opt/tailscale/bin/tailscaled:com.tailscale.tailscaled ctrld:/opt/homebrew/opt/ctrld/bin/ctrld:ctrld
@@ -17,8 +19,18 @@ function upgrade -d "update and upgrade brew, fish, fisher and mac app store"
     if set -q stale[1]
         echo ''
         echo (set_color --bold blue)":: Updating root daemons ($stale) (sudo)"(set_color normal)
-        set -l repo (path dirname (path dirname (path dirname (path resolve (status filename)))))
         sudo /opt/homebrew/bin/just --justfile $repo/justfile daemons
+    end
+
+    # Keep the Control D profile's tailnet spoof rules in step with the tailnet (see `just controld-tailnet`)
+    if command -q cdctl; and command -q tailscale
+        echo ''
+        echo (set_color --bold blue)':: Syncing tailnet names to Control D'(set_color normal)
+        if not cdctl auth status -q >/dev/null 2>&1
+            echo (set_color yellow)'Skipped: cdctl is not signed in (cdctl auth login --token-stdin)'(set_color normal)
+        else if not just --justfile $repo/justfile controld-tailnet
+            echo (set_color yellow)'Skipped: Control D sync failed; rerun `just controld-tailnet`'(set_color normal)
+        end
     end
 
     echo ''
