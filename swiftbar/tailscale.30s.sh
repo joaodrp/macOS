@@ -18,7 +18,7 @@ ICON_OFF=iVBORw0KGgoAAAANSUhEUgAAACQAAAAkCAQAAABLCVATAAAAAmJLR0QA/4ePzL8AAAAJcEh
 export DOT_ON=iVBORw0KGgoAAAANSUhEUgAAABQAAAAUBAMAAAB/pwA+AAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAASUExURQAAADTHWTTHWTTHWTTHWTTHWScSbAkAAAAFdFJOUwAWdNZbzzokmwAAAAlwSFlzAAAWJQAAFiUBSVIk8AAAAENJREFUCNdjYCANMCoHK0KZrqGhoQ5gFguQFRoCZoqCmKECIKYqmKkAYpqCmQYgJpgVGoAmiqQWyQQkc5FsQ3YDXgAAuEUVc8+npwcAAAAASUVORK5CYII=
 export DOT_OFF=iVBORw0KGgoAAAANSUhEUgAAABQAAAAUBAMAAAB/pwA+AAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAASUExURQAAAI6Ok46Ok46Ok46Ok46Ok7BfYbQAAAAFdFJOUwAWdNZbzzokmwAAAAlwSFlzAAAWJQAAFiUBSVIk8AAAAENJREFUCNdjYCANMCoHK0KZrqGhoQ5gFguQFRoCZoqCmKECIKYqmKkAYpqCmQYgJpgVGoAmiqQWyQQkc5FsQ3YDXgAAuEUVc8+npwcAAAAASUVORK5CYII=
 status=$("$TS" status --json 2>/dev/null)
-printf '%s' "$status" | "$JQ" -e 'type == "object"' >/dev/null 2>&1 || status='{}'
+printf '%s' "$status" | "$JQ" -e 'type == "object"' >/dev/null 2>&1 || status='{"BackendState":"DaemonDown"}'
 q() { printf '%s' "$status" | "$JQ" -r "$1"; }
 state=$(q '.BackendState // "NoState"')
 
@@ -47,9 +47,11 @@ echo "---"
 # login opens a terminal so the auth URL is visible.
 case "$state" in
   Running) echo "Disconnect | bash=$TS param1=down terminal=false refresh=true" ;;
-  Stopped) echo "Connect | bash=$TS param1=up terminal=false refresh=true" ;;
-  NeedsLogin) echo "Log in... | bash=$TS param1=login terminal=true refresh=true" ;;
+  Stopped) echo "Connect | bash=$TS param1=up param2=--timeout=10s terminal=false refresh=true" ;;
+  # `up` re-authenticates the current profile with its saved prefs (SSH, hostname); `login` starts a new one
+  NeedsLogin) echo "Log in... | bash=$TS param1=up terminal=true refresh=true" ;;
   NeedsMachineAuth) echo "Waiting for admin approval" ;;
-  NoState) echo "tailscaled is not running" ;;
+  NoState) echo "Tailscale is starting" ;;
+  DaemonDown) echo "tailscaled is not running" ;;
   *) echo "Tailscale: $state" ;;
 esac
