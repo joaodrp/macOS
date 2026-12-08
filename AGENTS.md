@@ -47,6 +47,7 @@ This is a macOS dotfiles repository for setting up development machines.
 - `just plugins` - Install all plugins (vim, tmux, docker, npm)
 - `just config` - Run macOS system preferences script
 - `sudo just daemons` - Run the `tailscaled` and `ctrld` LaunchDaemons from root-owned copies of the Homebrew binaries in `/usr/local/bin`, and keep them running
+- `just controld-tailnet [profile]` - Mirror tailnet MagicDNS names into a Control D profile as spoof rules (folder `Tailscale`), for devices that resolve through Control D instead of Tailscale
 - `just clean` - Remove all symlinked configs (requires confirmation)
 - `upgrade` - Fish function to update Homebrew, Fisher, App Store, and global npm packages; reruns `sudo just daemons` when a daemon's Homebrew binary changed
 

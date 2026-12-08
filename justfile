@@ -124,6 +124,43 @@ daemons:
     done
     exit "$failed"
 
+# Spoof tailnet names in a Control D profile, so devices resolving through Control D reach them ("-n" = dry run)
+[group('system')]
+controld-tailnet profile="Aggressive" dry="":
+    #!/usr/bin/env bash
+    set -euo pipefail
+    profile="{{ profile }}" dry="{{ dry }}" folder=Tailscale
+    api=(cdctl -p "$profile" -q -y)
+    n=(); [ -z "$dry" ] || n=(--dry-run)
+    # hostname <tab> IPv4 <tab> IPv6 for every tailnet node with a MagicDNS name
+    want=$(tailscale status --json | jq -r '[.Self] + [.Peer // {} | .[]] | .[]
+        | [(.DNSName // "" | rtrimstr(".")), ((.TailscaleIPs // []) | map(select(test("^100\\."))) | .[0] // ""),
+           ((.TailscaleIPs // []) | map(select(contains(":"))) | .[0] // "")]
+        | select(.[0] | test("^[a-z0-9][a-z0-9.-]*\\.ts\\.net$")) | select(.[1] != "") | @tsv' | sort -u)
+    [ -n "$want" ] || { echo "No tailnet nodes found; is Tailscale running?"; exit 1; }
+    in_folder=(--folder "$folder")
+    if ! cdctl -p "$profile" -q folder list --json | jq -e --arg f "$folder" 'any(.[]; .name == $f)' >/dev/null; then
+        "${api[@]}" folder create "$folder" ${n[@]+"${n[@]}"}
+        [ -z "$dry" ] || in_folder=() # a dry run creates no folder to put rules in
+    fi
+    have=$(cdctl -p "$profile" -q rule list --folder "$folder" --json 2>/dev/null |
+        jq -r '.[] | [.hostname, (.via // ""), (.via6 // "")] | @tsv' | sort -u) || have=""
+    while IFS=$'\t' read -r host v4 v6; do
+        line=$(printf '%s\t%s\t%s' "$host" "$v4" "$v6")
+        if grep -qxF "$line" <<<"$have"; then continue; fi
+        args=(--action spoof --via "$v4" --enabled)
+        [ -z "$v6" ] || args+=(--via6 "$v6")
+        if cut -f1 <<<"$have" | grep -qxF "$host"; then
+            echo "update $host"; "${api[@]}" rule update "$host" "${args[@]}" ${n[@]+"${n[@]}"}
+        else
+            echo "create $host"; "${api[@]}" rule create "$host" "${args[@]}" ${in_folder[@]+"${in_folder[@]}"} --comment "tailnet (just controld-tailnet)" ${n[@]+"${n[@]}"}
+        fi
+    done <<<"$want"
+    # Drop rules for nodes that left the tailnet
+    stale=$(comm -23 <(cut -f1 <<<"$have" | grep . | sort -u || true) <(cut -f1 <<<"$want" | sort -u))
+    for host in $stale; do echo "delete $host"; "${api[@]}" rule delete "$host" ${n[@]+"${n[@]}"}; done
+    echo "$profile: $(wc -l <<<"$want" | tr -d ' ') tailnet names in folder $folder"
+
 # Remove all symlinked configs
 [group('system')]
 [confirm('This will remove all symlinked configs. Continue?')]
