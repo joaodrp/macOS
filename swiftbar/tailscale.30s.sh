@@ -43,13 +43,23 @@ q '
   ([.Peer // {} | .[] | info | select(.n != "")] | sort_by((.o | not), .n) | .[]
     | "\(.n) | image=\(if .o then $ENV.DOT_ON else $ENV.DOT_OFF end) tooltip=\(if .o then "online" else "offline" end) \(copy(.n))", menu)'
 echo "---"
-# Plain `up` reconnects with the saved prefs (--ssh, --accept-dns, hostname);
-# login opens a terminal so the auth URL is visible.
+# Only a flagless `up` keeps the saved prefs implicitly, and only outside NeedsLogin: any flag
+# (even --timeout) makes `up` demand every non-default pref, so time out externally instead.
+# `tailscale login` would start an empty profile, so logging in restates the saved prefs.
+login_params() {
+  "$TS" debug prefs 2>/dev/null | "$JQ" -r '
+    ["up"]
+    + (if .RunSSH then ["--ssh"] else [] end)
+    + (if (.Hostname // "") != "" then ["--hostname=" + (.Hostname | gsub("[^A-Za-z0-9-]"; ""))] else [] end)
+    + (if .RouteAll then ["--accept-routes"] else [] end)
+    + (if .CorpDNS == false then ["--accept-dns=false"] else [] end)
+    + (if .ShieldsUp then ["--shields-up"] else [] end)
+    | to_entries | map("param\(.key + 1)=\(.value)") | join(" ")'
+}
 case "$state" in
   Running) echo "Disconnect | bash=$TS param1=down terminal=false refresh=true" ;;
-  Stopped) echo "Connect | bash=$TS param1=up param2=--timeout=10s terminal=false refresh=true" ;;
-  # `up` re-authenticates the current profile with its saved prefs (SSH, hostname); `login` starts a new one
-  NeedsLogin) echo "Log in... | bash=$TS param1=up terminal=true refresh=true" ;;
+  Stopped) echo "Connect | bash=/opt/homebrew/bin/gtimeout param1=10 param2=$TS param3=up terminal=false refresh=true" ;;
+  NeedsLogin) echo "Log in... | bash=$TS $(login_params || echo param1=up) terminal=true refresh=true" ;;
   NeedsMachineAuth) echo "Waiting for admin approval" ;;
   NoState) echo "Tailscale is starting" ;;
   DaemonDown) echo "tailscaled is not running" ;;
