@@ -277,8 +277,11 @@ _sync-swiftbar:
     set -euo pipefail
     [ -d /Applications/SwiftBar.app ] || { echo "SwiftBar.app not found, skipping"; exit 0; }
     defaults write com.ameba.SwiftBar PluginDirectory "{{ root }}/swiftbar"
-    osascript -e 'tell application "System Events" to get the name of every login item' | grep -q SwiftBar || \
-        osascript -e 'tell application "System Events" to make login item at end with properties {path:"/Applications/SwiftBar.app", hidden:true}' >/dev/null
+    # Best effort: System Events access can be denied (TCC, SSH session)
+    items=$(osascript -e 'tell application "System Events" to get the name of every login item' 2>/dev/null) || items=""
+    [[ "$items" == *SwiftBar* ]] || \
+        osascript -e 'tell application "System Events" to make login item at end with properties {path:"/Applications/SwiftBar.app", hidden:true}' >/dev/null 2>&1 || \
+        echo "Warning: could not add SwiftBar as a login item; allow System Events access and re-run 'just sync'"
 
 _sync-local:
     [ -f ~/.ssh/config.local ] || touch ~/.ssh/config.local
