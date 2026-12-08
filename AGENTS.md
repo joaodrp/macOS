@@ -46,8 +46,9 @@ This is a macOS dotfiles repository for setting up development machines.
 - `just fish` - Setup Fish shell as default
 - `just plugins` - Install all plugins (vim, tmux, docker, npm)
 - `just config` - Run macOS system preferences script
+- `sudo just daemons` - Run the `tailscaled` and `ctrld` LaunchDaemons from root-owned copies of the Homebrew binaries in `/usr/local/bin`, and keep them running
 - `just clean` - Remove all symlinked configs (requires confirmation)
-- `upgrade` - Fish function to update Homebrew, Fisher, App Store, and global npm packages
+- `upgrade` - Fish function to update Homebrew, Fisher, App Store, and global npm packages; reruns `sudo just daemons` when a daemon's Homebrew binary changed
 
 ## Conventions
 
