@@ -20,10 +20,25 @@ host=$(q '.Self.HostName // empty | gsub("[^A-Za-z0-9._-]"; "-")'); host=${host:
 
 if [ "$state" = "Running" ]; then echo "| templateImage=$ICON_ON"; else echo "| templateImage=$ICON_OFF"; fi
 echo "---"
-echo "$host  $(q '.Self.TailscaleIPs[0]? // "not connected"')"
-echo "---"
-q '[.Peer // {} | .[] | .n = (((.DNSName | split(".")[0] | select(. != "")) // .HostName) | gsub("[^A-Za-z0-9._-]"; "-"))] | sort_by((.Online | not), .n) | .[]
-  | "\(.n)  \(if .Online then "online" else "offline" end) | bash=/bin/sh param1=-c param2=\"printf %s \(.n) | pbcopy\" terminal=false"'
+# One item per node (this Mac first, then peers online-first); each has a submenu
+# whose entries copy the short name, MagicDNS name or Tailscale IP.
+# Values are reduced to safe characters because they end up in a shell command.
+# shellcheck disable=SC2016 # $v is a jq variable, not a shell one
+q '
+  def copy($v): "bash=/bin/sh param1=-c param2=\"printf %s \($v) | pbcopy\" terminal=false";
+  def info: {
+    n: (((.DNSName | split(".")[0] | select(. != "")) // .HostName) | gsub("[^A-Za-z0-9._-]"; "-")),
+    f: ((.DNSName // "") | rtrimstr(".") | gsub("[^A-Za-z0-9.-]"; "-")),
+    i: (((.TailscaleIPs // [])[0] // "") | gsub("[^0-9A-Fa-f.:]"; "")),
+    o: .Online };
+  def menu:
+    "--\(.n) | sfimage=tag tooltip=\"Copy name\" \(copy(.n))",
+    (select(.f != "") | "--\(.f) | sfimage=globe tooltip=\"Copy MagicDNS name\" \(copy(.f))"),
+    (select(.i != "") | "--\(.i) | sfimage=number tooltip=\"Copy Tailscale IP\" \(copy(.i))");
+  (.Self // empty | info | "\(.n) (this Mac) | sfimage=laptopcomputer", menu),
+  "---",
+  ([.Peer // {} | .[] | info] | sort_by((.o | not), .n) | .[]
+    | "\(.n) | sfimage=circle.fill sfcolor=\(if .o then "#34C759" else "#8E8E93" end) tooltip=\(if .o then "online" else "offline" end)", menu)'
 echo "---"
 if [ "$state" = "Running" ]; then
   echo "Disconnect | bash=$TS param1=down terminal=false refresh=true"
