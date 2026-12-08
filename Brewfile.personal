@@ -1,5 +1,6 @@
 # Personal packages - not installed on work machines
 tap "mobile-dev-inc/tap"
+tap "pch/tap"
 # Cloudflare Tunnel client
 brew "cloudflared"
 # Control D DNS proxy (config lives in /etc/controld, not in this repo)
@@ -18,8 +19,18 @@ cask "chatgpt"
 cask "garmin-express"
 # Keyboard customiser
 cask "karabiner-elements"
+# Photo library manager and raw image developer
+cask "lightcraft"
 # Full TeX Live distribution
 cask "mactex"
+# Nikon suite for viewing, processing, and editing photos and videos
+cask "nx-studio"
+# PDF editor
+cask "pdfcraft"
+# Image editor
+cask "photocraft"
+# Free and fast RAW photo editor
+cask "pch/tap/rawmakase"
 # SD card formatter
 cask "sdformatter"
 # 3D CAD modeling
