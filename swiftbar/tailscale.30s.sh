@@ -17,10 +17,10 @@ ICON_OFF=iVBORw0KGgoAAAANSUhEUgAAACQAAAAkCAQAAABLCVATAAAAAmJLR0QA/4ePzL8AAAAJcEh
 # Status dots for peer rows (20x20 px at 144 dpi): green online, grey offline
 export DOT_ON=iVBORw0KGgoAAAANSUhEUgAAABQAAAAUBAMAAAB/pwA+AAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAASUExURQAAADTHWTTHWTTHWTTHWTTHWScSbAkAAAAFdFJOUwAWdNZbzzokmwAAAAlwSFlzAAAWJQAAFiUBSVIk8AAAAENJREFUCNdjYCANMCoHK0KZrqGhoQ5gFguQFRoCZoqCmKECIKYqmKkAYpqCmQYgJpgVGoAmiqQWyQQkc5FsQ3YDXgAAuEUVc8+npwcAAAAASUVORK5CYII=
 export DOT_OFF=iVBORw0KGgoAAAANSUhEUgAAABQAAAAUBAMAAAB/pwA+AAAAIGNIUk0AAHomAACAhAAA+gAAAIDoAAB1MAAA6mAAADqYAAAXcJy6UTwAAAASUExURQAAAI6Ok46Ok46Ok46Ok46Ok7BfYbQAAAAFdFJOUwAWdNZbzzokmwAAAAlwSFlzAAAWJQAAFiUBSVIk8AAAAENJREFUCNdjYCANMCoHK0KZrqGhoQ5gFguQFRoCZoqCmKECIKYqmKkAYpqCmQYgJpgVGoAmiqQWyQQkc5FsQ3YDXgAAuEUVc8+npwcAAAAASUVORK5CYII=
-status=$("$TS" status --json 2>/dev/null || echo '{}')
+status=$("$TS" status --json 2>/dev/null)
+printf '%s' "$status" | "$JQ" -e 'type == "object"' >/dev/null 2>&1 || status='{}'
 q() { printf '%s' "$status" | "$JQ" -r "$1"; }
 state=$(q '.BackendState // "NoState"')
-host=$(q '.Self.HostName // empty | gsub("[^A-Za-z0-9._-]"; "-")'); host=${host:-$(hostname -s)}
 
 if [ "$state" = "Running" ]; then echo "| templateImage=$ICON_ON"; else echo "| templateImage=$ICON_OFF"; fi
 echo "---"
@@ -31,21 +31,25 @@ echo "---"
 q '
   def copy($v): "bash=/bin/sh param1=-c param2=\"printf %s \($v) | pbcopy\" terminal=false";
   def info: {
-    n: (((.DNSName | split(".")[0] | select(. != "")) // .HostName) | gsub("[^A-Za-z0-9._-]"; "-")),
-    f: ((.DNSName // "") | rtrimstr(".") | gsub("[^A-Za-z0-9.-]"; "-")),
+    n: ((((.DNSName // "") | split(".")[0] | select(. != "")) // (.HostName // "")) | gsub("[^A-Za-z0-9._-]"; "-") | sub("^[-.]+"; "")),
+    f: ((.DNSName // "") | rtrimstr(".") | gsub("[^A-Za-z0-9.-]"; "-") | sub("^[-.]+"; "")),
     i: (((.TailscaleIPs // [])[0] // "") | gsub("[^0-9A-Fa-f.:]"; "")),
     o: .Online };
   def menu:
     "--\(.n) | sfimage=tag tooltip=\"Copy name\" \(copy(.n))",
     (select(.f != "") | "--\(.f) | sfimage=globe tooltip=\"Copy MagicDNS name\" \(copy(.f))"),
     (select(.i != "") | "--\(.i) | sfimage=number tooltip=\"Copy Tailscale IP\" \(copy(.i))");
-  (.Self // empty | info | "\(.n) (this Mac) | sfimage=laptopcomputer \(copy(.n))", menu),
-  "---",
-  ([.Peer // {} | .[] | info] | sort_by((.o | not), .n) | .[]
+  (.Self // empty | info | select(.n != "") | "\(.n) (this Mac) | sfimage=laptopcomputer \(copy(.n))", menu, "---"),
+  ([.Peer // {} | .[] | info | select(.n != "")] | sort_by((.o | not), .n) | .[]
     | "\(.n) | image=\(if .o then $ENV.DOT_ON else $ENV.DOT_OFF end) tooltip=\(if .o then "online" else "offline" end) \(copy(.n))", menu)'
 echo "---"
-if [ "$state" = "Running" ]; then
-  echo "Disconnect | bash=$TS param1=down terminal=false refresh=true"
-else
-  echo "Connect | bash=$TS param1=up param2=--ssh param3=--accept-dns=true param4=--hostname=$host terminal=false refresh=true"
-fi
+# Plain `up` reconnects with the saved prefs (--ssh, --accept-dns, hostname);
+# login opens a terminal so the auth URL is visible.
+case "$state" in
+  Running) echo "Disconnect | bash=$TS param1=down terminal=false refresh=true" ;;
+  Stopped) echo "Connect | bash=$TS param1=up terminal=false refresh=true" ;;
+  NeedsLogin) echo "Log in... | bash=$TS param1=login terminal=true refresh=true" ;;
+  NeedsMachineAuth) echo "Waiting for admin approval" ;;
+  NoState) echo "tailscaled is not running" ;;
+  *) echo "Tailscale: $state" ;;
+esac
