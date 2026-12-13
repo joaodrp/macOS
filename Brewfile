@@ -122,6 +122,8 @@ brew "httpstat"
 brew "facebook/fb/idb-companion"
 # Tools and libraries to manipulate images in many formats
 brew "imagemagick"
+# Tool for measuring maximum achievable bandwidth on IP networks
+brew "iperf3"
 # Lightweight and flexible command-line JSON processor
 brew "jq"
 # Handy way to save and run project-specific commands
