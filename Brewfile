@@ -311,6 +311,8 @@ cask "github"
 cask "google-chrome"
 # Set of tools to manage resources and applications hosted on Google Cloud
 cask "gcloud-cli"
+# Desktop app for terminals and coding agents
+cask "herdr-app"
 # File archiver
 cask "keka"
 # Host-based application firewall
