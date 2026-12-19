@@ -206,7 +206,7 @@ clean:
     rm -f ~/.config/fish/functions/cdr.fish
     rm -f ~/.config/fish/functions/co.fish
     rm -f ~/.config/fish/functions/hb.fish
-    rm -f ~/.config/fish/functions/hc.fish
+    rm -f ~/.config/fish/functions/prv.fish
     rm -f ~/.config/fish/functions/ghpr.fish
     rm -f ~/.config/fish/functions/afk.fish
     rm -f ~/.config/fish/functions/mc.fish
@@ -322,7 +322,7 @@ _sync-fish:
     ln -sf {{ root }}/fish/functions/cdr.fish ~/.config/fish/functions/cdr.fish
     ln -sf {{ root }}/fish/functions/co.fish ~/.config/fish/functions/co.fish
     ln -sf {{ root }}/fish/functions/hb.fish ~/.config/fish/functions/hb.fish
-    ln -sf {{ root }}/fish/functions/hc.fish ~/.config/fish/functions/hc.fish
+    ln -sf {{ root }}/fish/functions/prv.fish ~/.config/fish/functions/prv.fish
     ln -sf {{ root }}/fish/functions/ghpr.fish ~/.config/fish/functions/ghpr.fish
     ln -sf {{ root }}/fish/functions/afk.fish ~/.config/fish/functions/afk.fish
     ln -sf {{ root }}/fish/functions/mc.fish ~/.config/fish/functions/mc.fish
